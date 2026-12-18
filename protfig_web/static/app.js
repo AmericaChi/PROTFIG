@@ -140,9 +140,7 @@ function fieldInput(f) {
   const input = el("input", { type: f.kind === "number" ? "number" : "text", step: f.numtype === "int" ? "1" : "any",
     id: "o-" + f.dest, placeholder: ph, value: val ?? "", spellcheck: "false", oninput: (e) => set(e.target.value) });
   if (f.file) {
-    return el("div", { class: "field-row" }, input,
-      el("button", { class: "btn small", type: "button", "data-upload": "o-" + f.dest }, "Upload"),
-      el("button", { class: "btn small", type: "button", "data-browse": "o-" + f.dest }, "Browse"));
+    return el("div", { class: "field-row" }, input, ...fileButtons("o-" + f.dest, true));
   }
   return input;
 }
@@ -189,6 +187,21 @@ function filterOptions() {
 
 // ---------- files: upload and server browser ----------
 
+// Same computer (local): one chooser, the file browser, which keeps real paths (no copies) in the
+// command. Server elsewhere (remote, e.g. HPC through a tunnel): files may be on either side.
+function fileButtons(target, small) {
+  const cls = "btn" + (small ? " small" : "");
+  if (!state.schema.remote) {
+    return [el("button", { class: cls, type: "button", "data-browse": target }, "Choose file…")];
+  }
+  return [
+    el("button", { class: cls, type: "button", "data-upload": target,
+      title: "Send a file from this computer to the server" }, "From my computer…"),
+    el("button", { class: cls, type: "button", "data-browse": target,
+      title: `Pick a file on the server (${state.schema.host}); nothing is copied` }, "On the server…"),
+  ];
+}
+
 let uploadTarget = null;
 function setTarget(id, value) {
   const input = document.getElementById(id);
@@ -214,7 +227,7 @@ async function checkInput() {
   // same order as protfig (core._load_structure): an existing file first, then a PDB code (digit + 3 characters)
   const r = await api("/api/browse?path=" + encodeURIComponent(v));
   if (r.file) { status.textContent = `Found ${r.file.path} (${fmtSize(r.file.size)}).`; return; }
-  if (!r.error) { status.textContent = `${r.path} is a folder: choose a file in it (Browse).`; return; }
+  if (!r.error) { status.textContent = `${r.path} is a folder: choose a file in it.`; return; }
   if (/^[0-9][A-Za-z0-9]{3}$/.test(v)) { status.textContent = `PDB code ${v.toUpperCase()}: it will be downloaded.`; return; }
   status.textContent = `Not a file on the server, nor a PDB code (4 characters starting with a digit): ${v}`;
 }
@@ -333,6 +346,9 @@ async function init() {
   if (state.schema.error) { document.body.textContent = state.schema.error; return; }
   for (const g of state.schema.groups) for (const f of g.fields) state.fields[f.dest] = f;
   $("#hostinfo").textContent = `${state.schema.host} · relative paths from ${state.schema.launch_dir}`;
+  $("#input-buttons").replaceChildren(...fileButtons("input", false));
+  $("#br-title").textContent = state.schema.remote ? `Files on the server (${state.schema.host})` : "Files";
+  if (state.schema.remote) $("#input").placeholder = "PDB code (e.g. 1BRS) or a file path on the server";
   setForm(loadSavedForm() || state.form);
 
   $("#input").addEventListener("input", (e) => { state.form.input = e.target.value; changed(); });

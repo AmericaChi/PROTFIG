@@ -47,7 +47,7 @@ BROWSE_EXT = (".pdb", ".ent", ".cif", ".mmcif", ".pse", ".ccp4", ".map", ".mrc",
 MARKER = "[PROTFIG:"
 
 app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
-CFG = {"token": None, "workdir": None, "launch_dir": os.getcwd(), "pymol": None}
+CFG = {"token": None, "workdir": None, "launch_dir": os.getcwd(), "pymol": None, "files": "local"}
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 SLOTS = threading.Semaphore(2)
@@ -152,7 +152,7 @@ def form_to_argv(form):
     """{'input':..., 'preset':..., 'style':..., 'draft':bool, 'options':{dest: value}} -> argv."""
     inp = str(form.get("input") or "").strip()
     if not inp:
-        raise FormError("choose a structure: upload a file, browse the server, or type a PDB code")
+        raise FormError("choose a structure: a file or a PDB code")
     argv = [inp, "--preset", str(form.get("preset") or "overview")]
     if form.get("style"):
         argv += ["--style", str(form["style"])]
@@ -350,7 +350,8 @@ def thumbs(name):
 @app.get("/api/schema")
 def api_schema():
     return jsonify({"groups": option_schema(), "presets": presets_info(),
-                    "launch_dir": CFG["launch_dir"], "host": socket.gethostname()})
+                    "launch_dir": CFG["launch_dir"], "host": socket.gethostname(),
+                    "remote": CFG["files"] == "remote"})
 
 
 @app.get("/api/presets")
@@ -510,6 +511,24 @@ def find_pymol():
     return sibling if os.path.exists(sibling) else shutil.which("pymol")
 
 
+# set when the server starts on a machine other than the user's: SSH session or batch-scheduler job
+REMOTE_ENV = ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SLURM_JOB_ID", "PBS_JOBID", "LSB_JOBID")
+
+
+def files_mode(choice, host):
+    """'local' (browser and server on one computer: one file chooser) or 'remote' (files may be on
+    either side: upload from the user's computer, or browse the server). A tunnel cannot be seen from
+    here, so 'auto' guesses from how the server was started. Returns (mode, reason)."""
+    if choice != "auto":
+        return choice, "--files " + choice
+    found = [v for v in REMOTE_ENV if os.environ.get(v)]
+    if found:
+        return "remote", f"started from {found[0]}"
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return "remote", f"listening on {host}"
+    return "local", "no SSH session or cluster job detected"
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="protfig-web", description="PROTFIG web interface.")
     p.add_argument("--host", default="127.0.0.1",
@@ -520,7 +539,12 @@ def main(argv=None):
     p.add_argument("--max_jobs", type=int, default=2, help="figures rendered at the same time (default 2)")
     p.add_argument("--max_upload_mb", type=int, default=2048, help="largest upload in MB (default 2048)")
     p.add_argument("--no_token", action="store_true", help="no access token (only on a single-user machine)")
+    p.add_argument("--files", choices=("auto", "local", "remote"), default="auto",
+                   help="file buttons: local = one 'Choose file' (browser and server on the same computer); "
+                        "remote = upload from your computer or browse the server; auto (default) = remote "
+                        "when started over SSH, in a cluster job or with --host other than localhost")
     a = p.parse_args(argv)
+    CFG["files"], files_reason = files_mode(a.files, a.host)
 
     CFG["pymol"] = find_pymol()
     if not CFG["pymol"]:
@@ -537,6 +561,7 @@ def main(argv=None):
     host = socket.gethostname()
     url = f"http://localhost:{a.port}/" + (f"?token={CFG['token']}" if CFG["token"] else "")
     print(f"PROTFIG web on {host}:{a.port}   (PyMOL: {CFG['pymol']}; outputs: {CFG['workdir']})")
+    print(f"  Files: {CFG['files']} ({files_reason}; change with --files local|remote)")
     print(f"\n  Open:  {url}\n")
     print("  From your computer, if this runs on a remote machine (HPC), first open a tunnel:")
     if a.host in ("127.0.0.1", "localhost"):

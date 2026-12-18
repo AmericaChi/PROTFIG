@@ -40,8 +40,8 @@ quick preview.
 
 ## Web interface
 
-`protfig-web` opens PROTFIG in the browser. Pick a structure (upload it, browse the server's files or
-type a PDB code), click a preset and a style, set any option, then click **Draft preview** or **Render
+`protfig-web` opens PROTFIG in the browser. Pick a structure (**Choose file…**, or type a path or a
+PDB code), click a preset and a style, set any option, then click **Draft preview** or **Render
 figure**. The page shows the equivalent `protfig` command, the log while the figure renders, the image
 and its files (download each one or all as a .zip). Draft previews are temporary: each one replaces the
 previous one, and **Render this at full quality** turns the one you like into a figure. Rendered
@@ -56,6 +56,12 @@ conda activate protfig
 The link includes a random access token, because other users of a shared machine can reach its
 ports. Uploads and figures go to `--workdir` (default `./protfig_web_runs/jobs/<id>/`), and relative
 paths are read from the folder where `protfig-web` was started.
+
+When the server runs on another machine, your files may be on either side, so **Choose file…** becomes
+two buttons: **From my computer…** (upload) and **On the server…** (pick a file there, nothing is
+copied). PROTFIG cannot see the SSH tunnel itself, so it switches when the server was started over SSH,
+inside a cluster job (SLURM, PBS, LSF) or with `--host` other than localhost; `--files local` or
+`--files remote` overrides that.
 
 **On a cluster (HPC)**, start the server there and open an SSH tunnel from your computer:
 

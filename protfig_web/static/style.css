@@ -43,6 +43,8 @@ input[type=text], input[type=search], input[type=number], select, textarea {
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 textarea { min-height: 54px; resize: vertical; font-family: ui-monospace, monospace; font-size: 12px; }
 .field-row { display: flex; gap: 6px; align-items: center; }
+.file-buttons { display: flex; gap: 6px; }
+.br-title { margin: 0 0 8px; }
 .btn { padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
   color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; text-decoration: none; display: inline-block; }
 .btn:hover { border-color: var(--accent); }

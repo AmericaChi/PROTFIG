@@ -18,9 +18,8 @@
     <div class="step">
       <h2><span class="num">1</span> Structure</h2>
       <div class="field-row file-row">
-        <input id="input" type="text" placeholder="PDB code (e.g. 1BRS) or a file path on the server" spellcheck="false">
-        <button class="btn" data-upload="input" type="button">Upload</button>
-        <button class="btn" data-browse="input" type="button">Browse</button>
+        <input id="input" type="text" placeholder="PDB code (e.g. 1BRS) or a file path" spellcheck="false">
+        <span class="file-buttons" id="input-buttons"></span>
       </div>
       <p class="hint" id="input-status" aria-live="polite"></p>
       <p class="hint">.pdb, .cif or a PyMOL session .pse (re-render a figure you adjusted by hand). PDB codes are downloaded.
@@ -81,6 +80,7 @@
 
 <dialog id="browser">
   <form method="dialog" class="browser">
+    <p class="small muted br-title" id="br-title">Files</p>
     <div class="browser-head">
       <input id="br-path" type="text" spellcheck="false">
       <button class="btn" id="br-go" type="button">Go</button>
