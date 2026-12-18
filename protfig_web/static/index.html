@@ -80,14 +80,27 @@
 
 <dialog id="browser">
   <form method="dialog" class="browser">
-    <p class="small muted br-title" id="br-title">Files</p>
-    <div class="browser-head">
-      <input id="br-path" type="text" spellcheck="false">
-      <button class="btn" id="br-go" type="button">Go</button>
-      <button class="btn" value="cancel">Close</button>
+    <div class="br-top">
+      <strong id="br-title">Files</strong>
+      <button class="btn small" value="cancel" aria-label="Close">Close</button>
     </div>
-    <ul id="br-list" class="br-list"></ul>
-    <p class="hint">Showing folders and structure, map, session and text files.</p>
+    <div class="br-places">
+      <button class="btn small" id="br-home" type="button">Home</button>
+      <button class="btn small" id="br-start" type="button" title="The folder where protfig-web was started">Start folder</button>
+      <nav class="br-crumbs" id="br-crumbs" aria-label="Current folder"></nav>
+    </div>
+    <div class="field-row br-path-row">
+      <input id="br-path" type="text" spellcheck="false" placeholder="Type or paste a folder or file path"
+             aria-label="Folder or file path">
+      <button class="btn" id="br-go" type="button">Go</button>
+    </div>
+    <div class="field-row">
+      <input id="br-filter" type="search" placeholder="Filter this folder" spellcheck="false" aria-label="Filter this folder">
+    </div>
+    <ul id="br-list" class="br-list" aria-label="Folders and files"></ul>
+    <p class="hint" id="br-other"></p>
+    <p class="hint">Click a folder to open it, a file to choose it. Shown: folders and .pdb, .ent, .cif, .mmcif,
+      .pse, maps (.ccp4, .map, .mrc), .txt and .gz files.</p>
   </form>
 </dialog>
 <input type="file" id="file-picker" hidden>

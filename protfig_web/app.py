@@ -382,6 +382,8 @@ def api_upload():
 
 @app.get("/api/browse")
 def api_browse():
+    """Folders and the files PROTFIG can use (BROWSE_EXT) in a server folder, plus what the file
+    browser needs to draw it: the path split into clickable parts, and the shortcut folders."""
     path = os.path.abspath(os.path.expanduser(request.args.get("path") or CFG["launch_dir"]))
     picked = None
     if os.path.isfile(path):  # a typed file path: report it, so the client can select it directly
@@ -391,18 +393,30 @@ def api_browse():
         entries = sorted(os.scandir(path), key=lambda e: e.name.lower())
     except OSError as e:
         return jsonify({"error": f"{path}: {e.strerror}"}), 400
-    dirs, files = [], []
+    dirs, files, other = [], [], 0
     for e in entries:
-        if e.name.startswith("."):
+        if e.name.startswith(".") or e.name == "__pycache__":  # hidden, and Python's cache
             continue
         try:
             if e.is_dir():
                 dirs.append(e.name)
             elif e.name.lower().endswith(BROWSE_EXT):
-                files.append({"name": e.name, "size": e.stat().st_size})
+                st = e.stat()
+                files.append({"name": e.name, "size": st.st_size, "mtime": st.st_mtime})
+            else:
+                other += 1
         except OSError:
             continue
-    return jsonify({"path": path, "parent": os.path.dirname(path), "dirs": dirs, "files": files, "file": picked})
+    crumbs, p = [], path
+    while True:  # /home/user/x -> [/, home, user, x], each with its full path
+        head, tail = os.path.split(p)
+        crumbs.insert(0, {"name": tail or p, "path": p})
+        if not tail or head == p:
+            break
+        p = head
+    return jsonify({"path": path, "parent": os.path.dirname(path), "dirs": dirs, "files": files,
+                    "other": other, "file": picked, "crumbs": crumbs,
+                    "home": os.path.expanduser("~"), "start": CFG["launch_dir"]})
 
 
 @app.post("/api/jobs")

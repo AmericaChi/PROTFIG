@@ -40,8 +40,9 @@ quick preview.
 
 ## Web interface
 
-`protfig-web` opens PROTFIG in the browser. Pick a structure (**Choose file…**, or type a path or a
-PDB code), click a preset and a style, set any option, then click **Draft preview** or **Render
+`protfig-web` opens PROTFIG in the browser. Pick a structure (**Choose file…** opens a file browser
+with the folder path, Home and start-folder shortcuts, and a filter; or type a path or a PDB code),
+click a preset and a style, set any option, then click **Draft preview** or **Render
 figure**. The page shows the equivalent `protfig` command, the log while the figure renders, the image
 and its files (download each one or all as a .zip). Draft previews are temporary: each one replaces the
 previous one, and **Render this at full quality** turns the one you like into a figure. Rendered

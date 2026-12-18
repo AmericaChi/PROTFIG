@@ -233,19 +233,79 @@ async function checkInput() {
 }
 $("#input")?.addEventListener("input", () => { const s = $("#input-status"); if (s) s.textContent = ""; });
 
+// The server file browser: breadcrumbs, Home / Start folder, folders first, icons, filter.
 let browseTarget = null;
+let browseData = null;  // the folder on screen, as /api/browse returned it
+const FILE_TYPES = { pdb: "PDB", ent: "PDB", cif: "CIF", mmcif: "CIF", pse: "PSE", ccp4: "MAP", map: "MAP", mrc: "MAP", txt: "TXT" };
+const FOLDER_SVG = '<svg class="br-icon folder" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" ' +
+  'd="M2.5 6.5A1.5 1.5 0 0 1 4 5h5l2 2.2h9A1.5 1.5 0 0 1 21.5 8.7v9.8A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
+const FILE_SVG = '<svg class="br-icon file" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" ' +
+  'stroke-width="1.4" stroke-linejoin="round" d="M5.5 2.5h9l4 4v15h-13z M14.5 2.5v4h4"/></svg>';
+
+function fileType(name) {
+  const n = name.toLowerCase();
+  return FILE_TYPES[n.replace(/\.gz$/, "").split(".").pop()] || (n.endsWith(".gz") ? "GZ" : "FILE");
+}
+function brIcon(isDir, name) {
+  const s = document.createElement("span");
+  s.innerHTML = isDir ? FOLDER_SVG : FILE_SVG;
+  return s.firstElementChild;
+}
+const joinPath = (dir, name) => (dir.endsWith("/") ? dir + name : dir + "/" + name);
+const fmtDate = (t) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
+
+function chooseFile(path) {
+  setTarget(browseTarget, path);
+  $("#browser").close();
+}
+
 // pick=true (Enter or Go on a typed path): a path to a file selects that file instead of listing its folder
 async function browse(path, pick = false) {
   const r = await api("/api/browse?path=" + encodeURIComponent(path || ""));
-  const list = $("#br-list");
-  if (r.error) { list.replaceChildren(el("li", {}, r.error)); return; }
-  if (pick && r.file) { setTarget(browseTarget, r.file.path); $("#browser").close(); return; }
+  if (r.error) { $("#br-list").replaceChildren(el("li", { class: "msg" }, r.error)); return; }
+  if (pick && r.file) { chooseFile(r.file.path); return; }
+  browseData = r;
   $("#br-path").value = r.path;
-  list.replaceChildren(
-    el("li", { class: "dir", onclick: () => browse(r.parent) }, ".."),
-    ...r.dirs.map((d) => el("li", { class: "dir", onclick: () => browse(r.path + "/" + d) }, d)),
-    ...r.files.map((f) => el("li", { onclick: () => { setTarget(browseTarget, r.path + "/" + f.name); $("#browser").close(); } },
-      el("span", {}, f.name), el("span", { class: "muted small" }, fmtSize(f.size)))));
+  $("#br-filter").value = "";
+  $("#br-crumbs").replaceChildren(...r.crumbs.flatMap((c, i) => [
+    i ? el("span", { class: "sep", "aria-hidden": "true" }, "›") : null,
+    el("button", { type: "button", title: c.path, onclick: () => browse(c.path) }, c.name),
+  ]).filter(Boolean));
+  renderBrowse();
+  $("#br-list").scrollTop = 0;
+}
+
+function browseRows() {
+  const r = browseData;
+  const q = $("#br-filter").value.trim().toLowerCase();
+  const match = (name) => !q || name.toLowerCase().includes(q);
+  return [...r.dirs.filter(match).map((name) => ({ dir: true, name })),
+          ...r.files.filter((f) => match(f.name)).map((f) => ({ dir: false, ...f }))];
+}
+
+function openRow(row) {
+  const path = joinPath(browseData.path, row.name);
+  if (row.dir) browse(path); else chooseFile(path);
+}
+
+function renderBrowse() {
+  if (!browseData) return;
+  const rows = browseRows();
+  const q = $("#br-filter").value.trim();
+  $("#br-list").replaceChildren(...rows.map((row) => el("li", {
+      class: row.dir ? "dir" : "file", tabindex: "0", title: row.dir ? "Open this folder" : "Choose this file",
+      onclick: () => openRow(row),
+      onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); openRow(row); } } },
+    brIcon(row.dir, row.name),
+    el("span", { class: "name" }, row.name, row.dir ? null : el("span", { class: "type" }, fileType(row.name))),
+    el("span", { class: "meta size" }, row.dir ? "Folder" : fmtSize(row.size)),
+    el("span", { class: "meta date" }, row.dir ? "" : fmtDate(row.mtime)))));
+  if (!rows.length) {
+    $("#br-list").append(el("li", { class: "msg" }, q ? `Nothing in this folder matches “${q}”.`
+      : "This folder has no subfolders or files PROTFIG can use."));
+  }
+  const n = browseData.other;
+  $("#br-other").textContent = n ? `${n} other file${n > 1 ? "s" : ""} not shown (not a structure, session, map or text file).` : "";
 }
 
 // ---------- jobs ----------
@@ -362,6 +422,15 @@ async function init() {
   $("#input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); checkInput(); } });
   $("#br-go").addEventListener("click", () => browse($("#br-path").value, true));
   $("#br-path").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); browse(e.target.value, true); } });
+  $("#br-home").addEventListener("click", () => browse("~"));
+  $("#br-start").addEventListener("click", () => browse(""));
+  $("#br-filter").addEventListener("input", renderBrowse);
+  $("#br-filter").addEventListener("keydown", (e) => {  // Enter: open the only match
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const rows = browseRows();
+    if (rows.length === 1) openRow(rows[0]);
+  });
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upload]");
     if (up) { uploadTarget = up.dataset.upload; $("#file-picker").click(); }
@@ -369,8 +438,9 @@ async function init() {
     if (br) {
       browseTarget = br.dataset.browse;
       const cur = document.getElementById(browseTarget).value;
-      browse(cur.includes("/") ? cur : "");
+      browse(cur.includes("/") ? cur : "");  // start next to the current file, or in the start folder
       $("#browser").showModal();
+      $("#br-filter").focus();
     }
   });
   refreshHistory();
