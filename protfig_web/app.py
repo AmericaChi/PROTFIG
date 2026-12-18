@@ -148,9 +148,15 @@ class FormError(ValueError):
     pass
 
 
+def expand_home(path):
+    """~ and ~/... -> the home folder. A shell does this before protfig runs; the GUI runs protfig
+    without a shell, so it does it here (and the command it shows can be pasted anywhere)."""
+    return os.path.expanduser(path) if path.startswith("~") else path
+
+
 def form_to_argv(form):
     """{'input':..., 'preset':..., 'style':..., 'draft':bool, 'options':{dest: value}} -> argv."""
-    inp = str(form.get("input") or "").strip()
+    inp = expand_home(str(form.get("input") or "").strip())
     if not inp:
         raise FormError("choose a structure: a file or a PDB code")
     argv = [inp, "--preset", str(form.get("preset") or "overview")]
@@ -177,6 +183,8 @@ def form_to_argv(form):
                 raise FormError(f"{f['flag']} needs two values")
         else:
             s = str(v if v is not None else "").strip()
+            if f["file"]:
+                s = expand_home(s)
             if s and s != str(f["default"] if f["default"] is not None else ""):
                 opts[dest] = s
     argv += protfig.opts_to_argv(opts)
