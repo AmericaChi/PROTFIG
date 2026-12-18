@@ -157,3 +157,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .complete-list li.more:hover { background: none; }
 input.nomatch { animation: nomatch .4s; }
 @keyframes nomatch { 0%, 100% { border-color: var(--line); } 30%, 70% { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); } }
+
+/* "?" help icon: the text shows on hover, on keyboard focus, and on click or tap (.open) */
+h2:has(.help) { position: relative; }  /* the text box is placed under the heading, within its width */
+.help { width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: help;
+  border: 1px solid var(--muted); background: var(--panel); color: var(--muted);
+  font: 700 11px/16px system-ui, sans-serif; text-align: center; }
+.help:hover, .help:focus-visible, .help.open { border-color: var(--accent); color: var(--accent); outline: none; }
+.help .tip { display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 40;
+  width: max-content; max-width: min(380px, 100%); padding: 9px 11px; border-radius: 8px;
+  background: var(--text); color: var(--panel); box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+  font: 400 12.5px/1.45 system-ui, sans-serif; text-align: left; cursor: default; }
+.help:hover .tip, .help:focus-visible .tip, .help.open .tip { display: block; }
+.help.dismissed .tip { display: none; }

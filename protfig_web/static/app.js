@@ -536,6 +536,24 @@ async function init() {
   $("#cur-cancel").addEventListener("click", () => api(`/api/jobs/${state.current}/cancel`, { method: "POST" }));
   $("#copy-cmd").addEventListener("click", () => navigator.clipboard?.writeText($("#command").textContent));
   $("#file-picker").addEventListener("change", (e) => { if (e.target.files[0]) uploadFile(e.target.files[0]); e.target.value = ""; });
+  // "?" help icons: click or tap toggles the text (no hover on touch screens); Escape or a click elsewhere closes
+  document.addEventListener("click", (e) => {
+    const h = e.target.closest(".help");
+    for (const o of document.querySelectorAll(".help.open")) if (o !== h) { o.classList.remove("open"); o.setAttribute("aria-expanded", "false"); }
+    if (h && !e.target.closest(".tip")) { const on = h.classList.toggle("open"); h.setAttribute("aria-expanded", String(on)); }
+  });
+  document.addEventListener("keydown", (e) => {  // Escape hides it even while focused or hovered
+    if (e.key !== "Escape") return;
+    for (const o of document.querySelectorAll(".help")) {
+      if (o.classList.contains("open") || o.matches(":focus, :hover")) o.classList.add("dismissed");
+      o.classList.remove("open"); o.setAttribute("aria-expanded", "false");
+    }
+  });
+  for (const h of document.querySelectorAll(".help")) {  // until focus or the mouse leaves it
+    h.addEventListener("blur", () => h.classList.remove("dismissed"));
+    h.addEventListener("mouseleave", () => { if (document.activeElement !== h) h.classList.remove("dismissed"); });
+    h.addEventListener("click", () => h.classList.remove("dismissed"));
+  }
   attachCompletion($("#input"));  // before the Enter handlers below, so Enter can pick from the list
   attachCompletion($("#br-path"));
   $("#input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); checkInput(); } });

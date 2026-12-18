@@ -16,14 +16,16 @@
   <!-- left: what to draw -->
   <section class="panel form-panel">
     <div class="step">
-      <h2><span class="num">1</span> Structure</h2>
+      <h2><span class="num">1</span> Structure
+        <button class="help" type="button" aria-label="Help: structure" aria-describedby="help-structure"
+                aria-expanded="false">?<span class="tip" role="tooltip" id="help-structure">A .pdb or .cif file, or a
+          PyMOL session .pse to re-render a figure you adjusted by hand. A PDB code (e.g. 1BRS) is downloaded.
+          When typing a path, Tab completes it and Enter checks that the file exists.</span></button></h2>
       <div class="field-row file-row">
         <input id="input" type="text" placeholder="PDB code (e.g. 1BRS) or a file path" spellcheck="false">
         <span class="file-buttons" id="input-buttons"></span>
       </div>
       <p class="hint" id="input-status" aria-live="polite"></p>
-      <p class="hint">.pdb, .cif or a PyMOL session .pse (re-render a figure you adjusted by hand). PDB codes are downloaded.
-        Type or paste a path and press Enter to check it.</p>
     </div>
 
     <div class="step">
