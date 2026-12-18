@@ -419,6 +419,41 @@ def api_browse():
                     "home": os.path.expanduser("~"), "start": CFG["launch_dir"]})
 
 
+@app.get("/api/complete")
+def api_complete():
+    """Tab completion for a typed path, like a shell: the folders and usable files (BROWSE_EXT) of the
+    typed folder whose names start with the last, partly typed part. Relative paths start in the
+    folder where protfig-web was started; ~ is the home folder. Hidden entries only when the part
+    starts with '.'."""
+    text = request.args.get("path", "")
+    if text == "~":
+        return jsonify({"dir_text": "", "matches": [{"name": "~", "dir": True}], "more": 0})
+    partial = text.rsplit("/", 1)[-1]
+    dir_text = text[:len(text) - len(partial)]  # what the user typed for the folder, kept as typed
+    folder = os.path.expanduser(dir_text or ".")
+    if not os.path.isabs(folder):
+        folder = os.path.join(CFG["launch_dir"], folder)
+    try:
+        entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
+    except OSError:
+        return jsonify({"dir_text": dir_text, "matches": [], "more": 0})
+    dirs, files = [], []
+    for e in entries:
+        if not e.name.startswith(partial) or e.name == "__pycache__":
+            continue
+        if e.name.startswith(".") and not partial.startswith("."):
+            continue
+        try:
+            if e.is_dir():
+                dirs.append({"name": e.name, "dir": True})
+            elif e.name.lower().endswith(BROWSE_EXT):
+                files.append({"name": e.name, "dir": False})
+        except OSError:
+            continue
+    matches = dirs + files
+    return jsonify({"dir_text": dir_text, "matches": matches[:200], "more": max(0, len(matches) - 200)})
+
+
 @app.post("/api/jobs")
 def api_submit():
     form = request.get_json(force=True)

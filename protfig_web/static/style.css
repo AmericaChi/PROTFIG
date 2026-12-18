@@ -145,3 +145,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
   color: var(--accent); font-size: 10.5px; font-weight: 700; letter-spacing: .3px; }
 #br-other { min-height: 1.4em; }
 @media (max-width: 560px) { .br-list li { grid-template-columns: 26px minmax(0, 1fr) auto; } .br-list .date { display: none; } }
+
+/* Tab completion of paths */
+.complete-list { position: fixed; z-index: 50; list-style: none; margin: 0; padding: 4px 0; max-height: 240px;
+  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18); font-family: ui-monospace, monospace; font-size: 12.5px; }
+.complete-list li { padding: 4px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.complete-list li.dir { font-weight: 700; }
+.complete-list li:hover, .complete-list li.active { background: var(--accent-soft); }
+.complete-list li.more { color: var(--muted); cursor: default; font-family: system-ui, sans-serif; }
+.complete-list li.more:hover { background: none; }
+input.nomatch { animation: nomatch .4s; }
+@keyframes nomatch { 0%, 100% { border-color: var(--line); } 30%, 70% { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); } }

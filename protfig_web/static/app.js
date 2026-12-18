@@ -140,6 +140,7 @@ function fieldInput(f) {
   const input = el("input", { type: f.kind === "number" ? "number" : "text", step: f.numtype === "int" ? "1" : "any",
     id: "o-" + f.dest, placeholder: ph, value: val ?? "", spellcheck: "false", oninput: (e) => set(e.target.value) });
   if (f.file) {
+    attachCompletion(input);
     return el("div", { class: "field-row" }, input, ...fileButtons("o-" + f.dest, true));
   }
   return input;
@@ -308,6 +309,122 @@ function renderBrowse() {
   $("#br-other").textContent = n ? `${n} other file${n > 1 ? "s" : ""} not shown (not a structure, session, map or text file).` : "";
 }
 
+// ---------- Tab completion of paths, like a shell ----------
+// With text in the field and the cursor at its end: one match completes (folders get a "/"), several
+// complete their common start and a second Tab lists them. With no match, a word that is not a path
+// (e.g. a PDB code) moves on to the next field at once; a path blinks once, and a second Tab moves on.
+// An empty field, Shift+Tab or a cursor inside the text: Tab moves to the next field as usual.
+
+const looksLikePath = (v) => v.includes("/") || v.startsWith("~") || v.startsWith(".");
+let completeList = null;  // { input, ul, items, active }
+
+function focusNext(from) {
+  const scope = from.closest("dialog") || document;
+  const els = [...scope.querySelectorAll("input, select, textarea, button, a[href], summary, [tabindex]")]
+    .filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length && !e.closest("[hidden]"));
+  const i = els.indexOf(from);
+  if (i >= 0 && i + 1 < els.length) els[i + 1].focus();
+}
+
+function setPathValue(input, value) {
+  input.value = value;
+  input.setSelectionRange(value.length, value.length);
+  input.dispatchEvent(new Event("input"));
+}
+
+function closeCompleteList() {
+  if (completeList) { completeList.ul.remove(); completeList = null; }
+}
+// the list is placed under its field when shown: close it if the page or the dialog scrolls
+document.addEventListener("scroll", (e) => { if (completeList && !completeList.ul.contains(e.target)) closeCompleteList(); }, true);
+
+function showCompleteList(input, r) {
+  closeCompleteList();
+  const box = input.getBoundingClientRect();
+  const ul = el("ul", { class: "complete-list", role: "listbox" });
+  ul.style.left = `${box.left}px`; ul.style.top = `${box.bottom + 2}px`; ul.style.width = `${Math.max(box.width, 260)}px`;
+  const items = r.matches.map((m, i) => el("li", { role: "option", class: m.dir ? "dir" : "",
+      onmousedown: (e) => { e.preventDefault(); pickCompletion(i); } },
+    m.dir ? m.name + "/" : m.name));
+  ul.append(...items);
+  if (r.more) ul.append(el("li", { class: "more" }, `…and ${r.more} more: type more letters`));
+  (input.closest("dialog") || document.body).append(ul);  // inside a modal dialog, or it would be inert
+  completeList = { input, ul, items, active: -1, r };
+}
+
+function moveCompletion(step) {
+  const c = completeList;
+  if (!c || !c.items.length) return;
+  if (c.active >= 0) c.items[c.active].classList.remove("active");
+  c.active = (c.active + step + c.items.length) % c.items.length;
+  c.items[c.active].classList.add("active");
+  c.items[c.active].scrollIntoView({ block: "nearest" });
+}
+
+function pickCompletion(i) {
+  const c = completeList;
+  const m = c.r.matches[i];
+  setPathValue(c.input, c.r.dir_text + m.name + (m.dir ? "/" : ""));
+  closeCompleteList();
+  c.input.focus();
+}
+
+function commonStart(names) {
+  let p = names[0] || "";
+  for (const n of names) while (!n.startsWith(p)) p = p.slice(0, -1);
+  return p;
+}
+
+function blink(input) {
+  input.classList.remove("nomatch");
+  void input.offsetWidth;  // restart the animation
+  input.classList.add("nomatch");
+}
+
+async function completePath(input, pathLike) {
+  const v = input.value;
+  const r = await api("/api/complete?path=" + encodeURIComponent(v));
+  if (input.value !== v) return;  // the user typed meanwhile
+  const partial = v.slice(r.dir_text.length);
+  const names = (r.matches || []).map((m) => m.name);
+  if (names.length === 1) {
+    const m = r.matches[0];
+    setPathValue(input, r.dir_text + m.name + (m.dir ? "/" : ""));
+    input.dataset.tabState = "";
+  } else if (names.length > 1) {
+    const common = commonStart(names);
+    if (common.length > partial.length) { setPathValue(input, r.dir_text + common); input.dataset.tabState = ""; }
+    else if (input.dataset.tabState === "listed" && completeList) { closeCompleteList(); input.dataset.tabState = ""; focusNext(input); }
+    else { showCompleteList(input, r); input.dataset.tabState = "listed"; }
+  } else if (!pathLike || input.dataset.tabState === "nomatch") {
+    input.dataset.tabState = ""; focusNext(input);  // second Tab with nothing to complete: move on
+  } else {
+    blink(input); input.dataset.tabState = "nomatch";
+  }
+}
+
+function attachCompletion(input) {
+  input.setAttribute("autocomplete", "off");
+  input.addEventListener("animationend", () => input.classList.remove("nomatch"));
+  input.addEventListener("input", () => { input.dataset.tabState = ""; if (completeList?.input === input) closeCompleteList(); });
+  input.addEventListener("blur", () => { if (completeList?.input === input) closeCompleteList(); });
+  input.addEventListener("keydown", (e) => {
+    const listOpen = completeList?.input === input;
+    if (listOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault(); moveCompletion(e.key === "ArrowDown" ? 1 : -1); return;
+    }
+    if (listOpen && e.key === "Enter" && completeList.active >= 0) {
+      e.preventDefault(); e.stopImmediatePropagation(); pickCompletion(completeList.active); return;
+    }
+    if (listOpen && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCompleteList(); return; }
+    if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+    if (!input.value || !atEnd) return;  // ordinary Tab: next field
+    e.preventDefault();  // decided after asking the server: complete, or move on with focusNext
+    completePath(input, looksLikePath(input.value));
+  });
+}
+
 // ---------- jobs ----------
 
 function showError(msg) {
@@ -419,6 +536,8 @@ async function init() {
   $("#cur-cancel").addEventListener("click", () => api(`/api/jobs/${state.current}/cancel`, { method: "POST" }));
   $("#copy-cmd").addEventListener("click", () => navigator.clipboard?.writeText($("#command").textContent));
   $("#file-picker").addEventListener("change", (e) => { if (e.target.files[0]) uploadFile(e.target.files[0]); e.target.value = ""; });
+  attachCompletion($("#input"));  // before the Enter handlers below, so Enter can pick from the list
+  attachCompletion($("#br-path"));
   $("#input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); checkInput(); } });
   $("#br-go").addEventListener("click", () => browse($("#br-path").value, true));
   $("#br-path").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); browse(e.target.value, true); } });
