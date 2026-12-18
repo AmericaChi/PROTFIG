@@ -206,11 +206,25 @@ async function uploadFile(file) {
   setTarget(uploadTarget, r.path);
 }
 
+// Enter in the Structure field: confirm that a typed path is a file on the server (PDB codes are downloaded)
+async function checkInput() {
+  const v = $("#input").value.trim();
+  const status = $("#input-status");
+  if (!v) { status.textContent = ""; return; }
+  if (!v.includes("/") && /^[0-9A-Za-z]{4}$/.test(v)) { status.textContent = `PDB code ${v.toUpperCase()}: it will be downloaded.`; return; }
+  const r = await api("/api/browse?path=" + encodeURIComponent(v));
+  if (r.error || !r.file) { status.textContent = `Not a file on the server: ${v}`; return; }
+  status.textContent = `Found ${r.file.path} (${fmtSize(r.file.size)}).`;
+}
+$("#input")?.addEventListener("input", () => { const s = $("#input-status"); if (s) s.textContent = ""; });
+
 let browseTarget = null;
-async function browse(path) {
+// pick=true (Enter or Go on a typed path): a path to a file selects that file instead of listing its folder
+async function browse(path, pick = false) {
   const r = await api("/api/browse?path=" + encodeURIComponent(path || ""));
   const list = $("#br-list");
   if (r.error) { list.replaceChildren(el("li", {}, r.error)); return; }
+  if (pick && r.file) { setTarget(browseTarget, r.file.path); $("#browser").close(); return; }
   $("#br-path").value = r.path;
   list.replaceChildren(
     el("li", { class: "dir", onclick: () => browse(r.parent) }, ".."),
@@ -327,8 +341,9 @@ async function init() {
   $("#cur-cancel").addEventListener("click", () => api(`/api/jobs/${state.current}/cancel`, { method: "POST" }));
   $("#copy-cmd").addEventListener("click", () => navigator.clipboard?.writeText($("#command").textContent));
   $("#file-picker").addEventListener("change", (e) => { if (e.target.files[0]) uploadFile(e.target.files[0]); e.target.value = ""; });
-  $("#br-go").addEventListener("click", () => browse($("#br-path").value));
-  $("#br-path").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); browse(e.target.value); } });
+  $("#input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); checkInput(); } });
+  $("#br-go").addEventListener("click", () => browse($("#br-path").value, true));
+  $("#br-path").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); browse(e.target.value, true); } });
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upload]");
     if (up) { uploadTarget = up.dataset.upload; $("#file-picker").click(); }

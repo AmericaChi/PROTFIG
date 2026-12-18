@@ -123,7 +123,7 @@ def thumbnail(preset, style=None):
 
 
 def presets_info():
-    import tomllib
+    tomllib = protfig.toml_module()
 
     built_in = []
     for name, m in sorted(protfig.PRESETS.items()):
@@ -382,7 +382,9 @@ def api_upload():
 @app.get("/api/browse")
 def api_browse():
     path = os.path.abspath(os.path.expanduser(request.args.get("path") or CFG["launch_dir"]))
-    if os.path.isfile(path):
+    picked = None
+    if os.path.isfile(path):  # a typed file path: report it, so the client can select it directly
+        picked = {"path": path, "name": os.path.basename(path), "size": os.path.getsize(path)}
         path = os.path.dirname(path)
     try:
         entries = sorted(os.scandir(path), key=lambda e: e.name.lower())
@@ -399,7 +401,7 @@ def api_browse():
                 files.append({"name": e.name, "size": e.stat().st_size})
         except OSError:
             continue
-    return jsonify({"path": path, "parent": os.path.dirname(path), "dirs": dirs, "files": files})
+    return jsonify({"path": path, "parent": os.path.dirname(path), "dirs": dirs, "files": files, "file": picked})
 
 
 @app.post("/api/jobs")

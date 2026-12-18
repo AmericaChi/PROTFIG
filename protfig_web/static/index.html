@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">PROTFIG <span class="muted">publication-ready molecular figures</span></div>
+  <div class="brand">PROTFIG <span class="muted">automated, reproducible molecular figures</span></div>
   <div class="muted small" id="hostinfo"></div>
 </header>
 
@@ -22,7 +22,9 @@
         <button class="btn" data-upload="input" type="button">Upload</button>
         <button class="btn" data-browse="input" type="button">Browse</button>
       </div>
-      <p class="hint">.pdb, .cif or a PyMOL session .pse (re-render a figure you adjusted by hand). PDB codes are downloaded.</p>
+      <p class="hint" id="input-status" aria-live="polite"></p>
+      <p class="hint">.pdb, .cif or a PyMOL session .pse (re-render a figure you adjusted by hand). PDB codes are downloaded.
+        Type or paste a path and press Enter to check it.</p>
     </div>
 
     <div class="step">
