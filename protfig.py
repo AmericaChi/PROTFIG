@@ -264,10 +264,22 @@ def is_user_preset(name):
     return name not in PRESETS and name not in ALIASES and os.path.isfile(user_preset_path(name))
 
 
+def toml_module():
+    """tomllib (Python >= 3.11) or, on older Pythons, the tomli package, which has the same API."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        try:
+            import tomli as tomllib
+        except ModuleNotFoundError:
+            raise ProtFigError("reading TOML files on Python < 3.11 needs the tomli package (pip install tomli)") from None
+    return tomllib
+
+
 def read_user_preset(name, seen=()):
     """Options of a saved preset {option: value}, checked as if given on the command line.
     Its base preset may be another saved preset (options here win)."""
-    import tomllib
+    tomllib = toml_module()
 
     path = user_preset_path(name)
     if name in seen:
@@ -364,7 +376,7 @@ def list_presets():
     print("* requires a binding partner (automatic or --partner).")
     names = user_presets()
     if names:
-        import tomllib
+        tomllib = toml_module()
         print(f"\nSaved presets ({USER_PRESETS}):")
         for n in names:
             try:
@@ -601,7 +613,7 @@ def config_argvs(path):
         labels = "on"
     A file without [[figure]] describes a single figure with top-level keys.
     """
-    import tomllib
+    tomllib = toml_module()
 
     with open(path, "rb") as fh:
         data = tomllib.load(fh)

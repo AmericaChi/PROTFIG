@@ -47,7 +47,7 @@ BROWSE_EXT = (".pdb", ".ent", ".cif", ".mmcif", ".pse", ".ccp4", ".map", ".mrc",
 MARKER = "[PROTFIG:"
 
 app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
-CFG = {"token": None, "workdir": None, "launch_dir": os.getcwd(), "pymol": None}
+CFG = {"token": None, "workdir": None, "launch_dir": os.getcwd(), "pymol": None, "files": "local"}
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 SLOTS = threading.Semaphore(2)
@@ -123,7 +123,7 @@ def thumbnail(preset, style=None):
 
 
 def presets_info():
-    import tomllib
+    tomllib = protfig.toml_module()
 
     built_in = []
     for name, m in sorted(protfig.PRESETS.items()):
@@ -148,11 +148,17 @@ class FormError(ValueError):
     pass
 
 
+def expand_home(path):
+    """~ and ~/... -> the home folder. A shell does this before protfig runs; the GUI runs protfig
+    without a shell, so it does it here (and the command it shows can be pasted anywhere)."""
+    return os.path.expanduser(path) if path.startswith("~") else path
+
+
 def form_to_argv(form):
     """{'input':..., 'preset':..., 'style':..., 'draft':bool, 'options':{dest: value}} -> argv."""
-    inp = str(form.get("input") or "").strip()
+    inp = expand_home(str(form.get("input") or "").strip())
     if not inp:
-        raise FormError("choose a structure: upload a file, browse the server, or type a PDB code")
+        raise FormError("choose a structure: a file or a PDB code")
     argv = [inp, "--preset", str(form.get("preset") or "overview")]
     if form.get("style"):
         argv += ["--style", str(form["style"])]
@@ -177,6 +183,8 @@ def form_to_argv(form):
                 raise FormError(f"{f['flag']} needs two values")
         else:
             s = str(v if v is not None else "").strip()
+            if f["file"]:
+                s = expand_home(s)
             if s and s != str(f["default"] if f["default"] is not None else ""):
                 opts[dest] = s
     argv += protfig.opts_to_argv(opts)
@@ -350,7 +358,8 @@ def thumbs(name):
 @app.get("/api/schema")
 def api_schema():
     return jsonify({"groups": option_schema(), "presets": presets_info(),
-                    "launch_dir": CFG["launch_dir"], "host": socket.gethostname()})
+                    "launch_dir": CFG["launch_dir"], "host": socket.gethostname(),
+                    "remote": CFG["files"] == "remote"})
 
 
 @app.get("/api/presets")
@@ -381,25 +390,76 @@ def api_upload():
 
 @app.get("/api/browse")
 def api_browse():
+    """Folders and the files PROTFIG can use (BROWSE_EXT) in a server folder, plus what the file
+    browser needs to draw it: the path split into clickable parts, and the shortcut folders."""
     path = os.path.abspath(os.path.expanduser(request.args.get("path") or CFG["launch_dir"]))
-    if os.path.isfile(path):
+    picked = None
+    if os.path.isfile(path):  # a typed file path: report it, so the client can select it directly
+        picked = {"path": path, "name": os.path.basename(path), "size": os.path.getsize(path)}
         path = os.path.dirname(path)
     try:
         entries = sorted(os.scandir(path), key=lambda e: e.name.lower())
     except OSError as e:
         return jsonify({"error": f"{path}: {e.strerror}"}), 400
-    dirs, files = [], []
+    dirs, files, other = [], [], 0
     for e in entries:
-        if e.name.startswith("."):
+        if e.name.startswith(".") or e.name == "__pycache__":  # hidden, and Python's cache
             continue
         try:
             if e.is_dir():
                 dirs.append(e.name)
             elif e.name.lower().endswith(BROWSE_EXT):
-                files.append({"name": e.name, "size": e.stat().st_size})
+                st = e.stat()
+                files.append({"name": e.name, "size": st.st_size, "mtime": st.st_mtime})
+            else:
+                other += 1
         except OSError:
             continue
-    return jsonify({"path": path, "parent": os.path.dirname(path), "dirs": dirs, "files": files})
+    crumbs, p = [], path
+    while True:  # /home/user/x -> [/, home, user, x], each with its full path
+        head, tail = os.path.split(p)
+        crumbs.insert(0, {"name": tail or p, "path": p})
+        if not tail or head == p:
+            break
+        p = head
+    return jsonify({"path": path, "parent": os.path.dirname(path), "dirs": dirs, "files": files,
+                    "other": other, "file": picked, "crumbs": crumbs,
+                    "home": os.path.expanduser("~"), "start": CFG["launch_dir"]})
+
+
+@app.get("/api/complete")
+def api_complete():
+    """Tab completion for a typed path, like a shell: the folders and usable files (BROWSE_EXT) of the
+    typed folder whose names start with the last, partly typed part. Relative paths start in the
+    folder where protfig-web was started; ~ is the home folder. Hidden entries only when the part
+    starts with '.'."""
+    text = request.args.get("path", "")
+    if text == "~":
+        return jsonify({"dir_text": "", "matches": [{"name": "~", "dir": True}], "more": 0})
+    partial = text.rsplit("/", 1)[-1]
+    dir_text = text[:len(text) - len(partial)]  # what the user typed for the folder, kept as typed
+    folder = os.path.expanduser(dir_text or ".")
+    if not os.path.isabs(folder):
+        folder = os.path.join(CFG["launch_dir"], folder)
+    try:
+        entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
+    except OSError:
+        return jsonify({"dir_text": dir_text, "matches": [], "more": 0})
+    dirs, files = [], []
+    for e in entries:
+        if not e.name.startswith(partial) or e.name == "__pycache__":
+            continue
+        if e.name.startswith(".") and not partial.startswith("."):
+            continue
+        try:
+            if e.is_dir():
+                dirs.append({"name": e.name, "dir": True})
+            elif e.name.lower().endswith(BROWSE_EXT):
+                files.append({"name": e.name, "dir": False})
+        except OSError:
+            continue
+    matches = dirs + files
+    return jsonify({"dir_text": dir_text, "matches": matches[:200], "more": max(0, len(matches) - 200)})
 
 
 @app.post("/api/jobs")
@@ -508,6 +568,24 @@ def find_pymol():
     return sibling if os.path.exists(sibling) else shutil.which("pymol")
 
 
+# set when the server starts on a machine other than the user's: SSH session or batch-scheduler job
+REMOTE_ENV = ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SLURM_JOB_ID", "PBS_JOBID", "LSB_JOBID")
+
+
+def files_mode(choice, host):
+    """'local' (browser and server on one computer: one file chooser) or 'remote' (files may be on
+    either side: upload from the user's computer, or browse the server). A tunnel cannot be seen from
+    here, so 'auto' guesses from how the server was started. Returns (mode, reason)."""
+    if choice != "auto":
+        return choice, "--files " + choice
+    found = [v for v in REMOTE_ENV if os.environ.get(v)]
+    if found:
+        return "remote", f"started from {found[0]}"
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return "remote", f"listening on {host}"
+    return "local", "no SSH session or cluster job detected"
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="protfig-web", description="PROTFIG web interface.")
     p.add_argument("--host", default="127.0.0.1",
@@ -518,7 +596,12 @@ def main(argv=None):
     p.add_argument("--max_jobs", type=int, default=2, help="figures rendered at the same time (default 2)")
     p.add_argument("--max_upload_mb", type=int, default=2048, help="largest upload in MB (default 2048)")
     p.add_argument("--no_token", action="store_true", help="no access token (only on a single-user machine)")
+    p.add_argument("--files", choices=("auto", "local", "remote"), default="auto",
+                   help="file buttons: local = one 'Choose file' (browser and server on the same computer); "
+                        "remote = upload from your computer or browse the server; auto (default) = remote "
+                        "when started over SSH, in a cluster job or with --host other than localhost")
     a = p.parse_args(argv)
+    CFG["files"], files_reason = files_mode(a.files, a.host)
 
     CFG["pymol"] = find_pymol()
     if not CFG["pymol"]:
@@ -535,6 +618,7 @@ def main(argv=None):
     host = socket.gethostname()
     url = f"http://localhost:{a.port}/" + (f"?token={CFG['token']}" if CFG["token"] else "")
     print(f"PROTFIG web on {host}:{a.port}   (PyMOL: {CFG['pymol']}; outputs: {CFG['workdir']})")
+    print(f"  Files: {CFG['files']} ({files_reason}; change with --files local|remote)")
     print(f"\n  Open:  {url}\n")
     print("  From your computer, if this runs on a remote machine (HPC), first open a tunnel:")
     if a.host in ("127.0.0.1", "localhost"):
