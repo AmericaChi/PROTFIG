@@ -211,10 +211,12 @@ async function checkInput() {
   const v = $("#input").value.trim();
   const status = $("#input-status");
   if (!v) { status.textContent = ""; return; }
-  if (!v.includes("/") && /^[0-9A-Za-z]{4}$/.test(v)) { status.textContent = `PDB code ${v.toUpperCase()}: it will be downloaded.`; return; }
+  // same order as protfig (core._load_structure): an existing file first, then a PDB code (digit + 3 characters)
   const r = await api("/api/browse?path=" + encodeURIComponent(v));
-  if (r.error || !r.file) { status.textContent = `Not a file on the server: ${v}`; return; }
-  status.textContent = `Found ${r.file.path} (${fmtSize(r.file.size)}).`;
+  if (r.file) { status.textContent = `Found ${r.file.path} (${fmtSize(r.file.size)}).`; return; }
+  if (!r.error) { status.textContent = `${r.path} is a folder: choose a file in it (Browse).`; return; }
+  if (/^[0-9][A-Za-z0-9]{3}$/.test(v)) { status.textContent = `PDB code ${v.toUpperCase()}: it will be downloaded.`; return; }
+  status.textContent = `Not a file on the server, nor a PDB code (4 characters starting with a digit): ${v}`;
 }
 $("#input")?.addEventListener("input", () => { const s = $("#input-status"); if (s) s.textContent = ""; });
 
